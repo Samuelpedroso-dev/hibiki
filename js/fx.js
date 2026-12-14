@@ -20,9 +20,9 @@ void main(){
   }
   vec2 c=p-.5; float ab=.001+uKick*.006;
   vec3 col=vec3(texture(uTex,p+c*ab*2.).r, texture(uTex,p).g, texture(uTex,p-c*ab*2.).b);
-  col+=texture(uBloom,p).rgb*(.32+uKick*.28)+texture(uWide,p).rgb*(.24+uVoice*.28);
+  col+=texture(uBloom,p).rgb*(.42+uKick*.3)+texture(uWide,p).rgb*(.3+uVoice*.3);
   col+=texture(uStreak,p).rgb*vec3(.35,.55,1.)*.3;                 // reflexo anamórfico azulado
-  vec2 m=(uv-uMouse)*vec2(uAspect,1); col+=vec3(.25,.3,.55)*exp(-dot(m,m)*90.)*.22;
+  vec2 m=(uv-uMouse)*vec2(uAspect,1); col+=vec3(.25,.3,.55)*exp(-dot(m,m)*90.)*.06;
   col+=vec3(.6,.7,1.)*ring*.12;
   col=mix(col, 1.-exp(-col*1.6), smoothstep(.55,1.1,max(col.r,max(col.g,col.b))));   // segura o estouro
   col=mix(col, col*col*(3.-2.*col), .45);

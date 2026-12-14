@@ -4,23 +4,23 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>HIBIKI 響</title>
+<meta name="description" content="Música transformada em luz, em tempo real">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3E%3Crect width='8' height='8' fill='%23b06cff'/%3E%3C/svg%3E">
-<meta name="description" content="Partículas que escutam a música e viram imagens">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=3">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@200;300;400;600&family=JetBrains+Mono:wght@400&family=Noto+Serif+JP:wght@300&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
-<canvas id="gl" aria-label="Partículas animadas"></canvas>
-<svg id="notes" aria-hidden="true"></svg>
+<canvas id="gl" aria-label="Partículas animadas pela música"></canvas>
+<svg id="notes" class="ui" aria-hidden="true"></svg>
 <div class="bar top"></div><div class="bar bottom"></div>
 <div id="card" aria-live="polite"><h2></h2><p></p></div>
 
 <header class="ui">
   <div class="brand"><i></i>HIBIKI<em lang="ja">響</em></div>
   <nav>
-    <button id="btnMethod">Método</button>
-    <button id="btnFull">Tela cheia</button>
+    <button id="btnMethod" class="ghost">Método</button>
+    <button id="btnFull" class="ghost">Tela cheia</button>
     <button id="btnEnter" class="solid">Escolher música</button>
   </nav>
 </header>
@@ -29,50 +29,49 @@
   <h1>A música<br>toma forma</h1>
   <p>Cole um link do YouTube. A IA escuta enquanto toca e o som vira luz.</p>
   <form id="form">
-    <input id="url" type="text" placeholder="https://youtube.com/watch?v=..." autocomplete="off" spellcheck="false">
+    <input id="url" type="text" placeholder="https://youtube.com/watch?v=..." autocomplete="off" spellcheck="false" aria-label="Link do YouTube">
     <button class="solid">Tocar</button>
   </form>
   <div class="alts">
-    <label>Arquivo de áudio<input id="file" type="file" accept="audio/*" hidden></label>
-    <button id="btnMic">Microfone</button>
-    <button id="btnDemo">Só assistir</button>
+    <label class="ghost">Arquivo de áudio<input id="file" type="file" accept="audio/*" hidden></label>
+    <button id="btnMic" class="ghost">Microfone</button>
+    <button id="btnDemo" class="ghost">Só assistir</button>
   </div>
-  <small id="hint">Com o YouTube, o navegador vai pedir para compartilhar esta aba. Deixe o áudio da aba ligado. Funciona no Chrome e no Edge de computador.</small>
+  <small id="hint">Com o YouTube, o navegador pede para compartilhar esta aba. Deixe o áudio da aba ligado. Funciona no Chrome e no Edge de computador.</small>
 </section>
 
-<ol id="dots" class="ui"></ol>
+<div id="chapter" class="ui">
+  <div class="num"></div>
+  <div class="name"></div>
+  <div class="meta"><span class="jp" lang="ja"></span><span class="sub"></span></div>
+</div>
+
+<ol id="dots" class="ui" aria-label="Capítulos"></ol>
+
+<div id="controls" class="ui">
+  <button id="btnHome" class="ghost" hidden>Início</button>
+  <button id="btnPause" class="ghost" hidden>Pausar</button>
+  <button id="btnVideo" class="ghost" hidden>Mostrar vídeo</button>
+  <button id="btnCinema" class="ghost" aria-pressed="false">Cinema</button>
+</div>
+<div id="status" class="ui" aria-live="polite"></div>
 
 <aside id="player" class="off"><div id="yt"></div></aside>
-<div id="controls" class="ui">
-  <button id="btnHome" hidden>Início</button>
-  <button id="btnPause" hidden>Pausar</button>
-  <button id="btnVideo" hidden>Mostrar vídeo</button>
-  <button id="btnCinema" aria-pressed="false">Cinema</button>
-  <span role="group" aria-label="Modo de visualização">
-    <button data-mode="viagem">Viagem</button><button data-mode="misto">Misto</button><button data-mode="formas">Formas</button>
-  </span>
-</div>
 <audio id="audio" hidden></audio>
-
-<footer class="ui">
-  <div id="shapeName">esfera</div>
-  <div id="status">modo contemplação</div>
-  <form id="themeForm"><input id="theme" placeholder="sugira um tema. mar, fé, dragão..." autocomplete="off"></form>
-</footer>
 
 <dialog id="method">
   <h2>Método</h2>
-  <p>O som é medido 60 vezes por segundo em 128 faixas. Cada linha e cada ponto ouve a sua. Bumbo empurra, caixa rasga, pratos estilhaçam e a voz, estimada pelo centro do áudio, ondula as fitas centrais.</p>
-  <p>A cada poucos segundos um modelo CLAP, rodando no seu próprio navegador, compara o trecho com descrições como piano calmo, rock pesado ou canto de igreja. O resultado escolhe os desenhos e as cores. O título do vídeo também conta.</p>
-  <p>O modelo tem cerca de 160 MB, baixa só na primeira vez e nenhum áudio sai do seu computador. Ele reconhece clima, gênero e instrumentos. Ele não entende a letra.</p>
-  <p>Com o mouse, mover empurra as partículas, segurar atrai, arrastar gira a câmera, rolar aproxima, clicar solta uma onda e dois cliques centralizam.</p>
-  <p>Teclas. Espaço troca o desenho, 1 2 3 mudam o modo, C liga o cinema, P pausa, V mostra o vídeo, F abre a tela cheia e Esc volta ao início.</p>
-  <p class="credit">Desenhos de game-icons.net por Lorc, Delapouite e colaboradores, licença CC BY 3.0. Animação com GSAP.</p>
+  <p>São 262 mil partículas simuladas na placa de vídeo. A cada quadro cada uma recebe forças da música e de um escoamento fluido, e a câmera filma tudo com desfoque de lente.</p>
+  <p>A obra tem oito capítulos. Quatro são formas calmas e quatro são atratores estranhos, sistemas caóticos da física em que cada partícula segue a sua própria trajetória.</p>
+  <p>O som é lido 60 vezes por segundo em 128 faixas. O bumbo empurra, os agudos acendem faíscas e a voz, estimada pelo centro do áudio, faz a nuvem ondular. Uma IA chamada CLAP roda no seu navegador e a cada poucos segundos reconhece o clima da música. Ela escolhe a paleta e se o próximo capítulo é calmo ou intenso.</p>
+  <p>No mouse, mover afasta as partículas, segurar cria um redemoinho, arrastar gira a câmera, rolar aproxima e clicar solta uma onda.</p>
+  <p>No teclado, espaço e as setas trocam o capítulo, C liga o modo cinema, P pausa, V mostra o vídeo, F abre a tela cheia e Esc volta ao início.</p>
+  <p class="credit">Animação com GSAP. IA com Transformers.js e CLAP. O modelo tem cerca de 160 MB, baixa uma vez e nenhum áudio sai do seu computador.</p>
   <form method="dialog"><button class="solid">Fechar</button></form>
 </dialog>
 
 <script src="vendor/gsap.min.js"></script>
 <script src="https://www.youtube.com/iframe_api" async></script>
-<script type="module" src="js/main.js?v=3"></script>
+<script type="module" src="js/main.js?v=4"></script>
 </body>
 </html>
