@@ -9,7 +9,7 @@ float spec(float x){return texture(uAudio,vec2(x,.25)).r;}
 const SIM = `#version 300 es
 precision highp float;
 uniform sampler2D uPos,uVel,uAudio;
-uniform float uTime,uDt,uMix,uKick,uMid,uHigh,uVoice,uSpeed,uBoot;
+uniform float uTime,uDt,uMix,uKick,uMid,uHigh,uVoice,uSpeed,uBoot,uTension;
 uniform int uA,uB;
 uniform vec4 uMouse;
 layout(location=0) out vec4 oPos;
@@ -66,7 +66,9 @@ void main(){
   float k=clamp((uMix-r.x*.45)/.55,0.,1.); k=k*k*(3.-2.*k);
   vec3 acc=mix(force(uA,p,v,r,g),force(uB,p,v,r,g),k);
   float e=spec(r.z);
-  acc+=flow(p*1.6+r.w*.3,uTime*.3)*(.06+uMid*.8+uHigh*.5+e*.4)*(.3+r.y*.9);
+  acc+=flow(p*1.6+r.w*.3,uTime*.3)*(.06+uMid*.8+uHigh*.5+e*.4)*(.3+r.y*.9)*(1.-uTension*.75);
+  // tensão antes da euforia, a nuvem se recolhe
+  acc-=p*uTension*uTension*5.;
   acc+=normalize(p+1e-4)*uKick*uKick*2.6*step(.45,r.w);
   acc.y+=sin(p.x*9.+uTime*7.)*uVoice*.9*step(.6,r.y);
   vec3 d=p-uMouse.xyz; float m=exp(-dot(d,d)*8.)*abs(uMouse.w);
@@ -188,7 +190,7 @@ export class Engine {
     gl.useProgram(this.sim); gl.bindVertexArray(this.vao);
     gl.uniform1i(this.u(this.sim, 'uPos'), 0); gl.uniform1i(this.u(this.sim, 'uVel'), 1); gl.uniform1i(this.u(this.sim, 'uAudio'), 5);
     gl.uniform1i(this.u(this.sim, 'uA'), this.state.a); gl.uniform1i(this.u(this.sim, 'uB'), this.state.b);
-    this.set(this.sim, { uTime: o.time, uDt: o.dt, uMix: this.state.mix, uKick: o.kick, uMid: o.mid, uHigh: o.high, uVoice: o.voice, uSpeed: o.speed, uBoot: this.boot ? 1 : 0, uMouse: o.mouse });
+    this.set(this.sim, { uTime: o.time, uDt: o.dt, uMix: this.state.mix, uKick: o.kick, uMid: o.mid, uHigh: o.high, uVoice: o.voice, uSpeed: o.speed, uBoot: this.boot ? 1 : 0, uTension: o.tension || 0, uMouse: o.mouse });
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.enable(gl.BLEND); this.boot = false; this.cur = 1 - this.cur;
   }

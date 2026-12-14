@@ -77,3 +77,20 @@ dialog p{margin-bottom:12px;font-size:13px}
   #controls{bottom:14px;width:100%;justify-content:center;flex-wrap:wrap}
   #player:not(.off){left:auto;right:12px;top:64px;bottom:auto;width:200px;height:113px}
 }
+
+#timeline{position:fixed;left:50%;transform:translateX(-50%);bottom:76px;width:min(560px,56vw);height:14px}
+#timeline .segs{display:flex;gap:3px;height:100%;align-items:center}
+#timeline .segs div{height:2px;background:#f2f1ee;flex:none}
+#timeline .segs .build{height:4px}
+#timeline .segs .eu{height:7px;background:linear-gradient(90deg,#ffd9a0,#ff7ab8)}
+#timeline .head{position:absolute;top:-4px;width:1px;height:22px;background:#fff;box-shadow:0 0 8px #fff}
+#prep{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;z-index:4;background:radial-gradient(#0008,#000d);gap:14px}
+#prep .eyebrow,#prep .step{font:400 10px 'JetBrains Mono',monospace;letter-spacing:.32em;text-transform:uppercase;color:#8b8b96}
+#prep h2{font-weight:200;font-size:clamp(30px,4.5vw,58px);letter-spacing:-.02em}
+#prep .meter{width:min(360px,70vw);height:1px;background:#ffffff22;overflow:hidden}
+#prep .meter i{display:block;height:100%;background:#fff;transform:scaleX(0);transform-origin:left;transition:transform .3s}
+#prep .stats{display:flex;gap:46px;margin-top:22px}
+#prep .stats b{display:block;font-weight:200;font-size:44px;line-height:1}
+#prep .stats span{font:400 9px 'JetBrains Mono',monospace;letter-spacing:.24em;text-transform:uppercase;color:#8b8b96}
+@media(max-width:640px){#timeline{bottom:60px;width:80vw}#prep .stats{gap:22px}#prep .stats b{font-size:32px}}
+#prep[hidden]{display:none}

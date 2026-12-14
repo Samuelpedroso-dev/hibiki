@@ -10,6 +10,8 @@ Paste a YouTube link and a quarter of a million particles react to the beat whil
 
 * 262,144 particles simulated entirely on the GPU, with ping pong float textures and a divergence free flow field
 * Eight chapters. Four calm forms (sphere, ring spectrum field, galaxy, double helix) and four strange attractors (Aizawa, Lorenz, Thomas, Halvorsen)
+* Listens to the whole song before playing it. It finds the tempo, the sections and the repeated choruses, then writes a script so every song gets its own film. Repeated parts return as the same shape, colours shift slightly inside one palette and the strongest parts become euphoric moments with a build up and a release on the beat
+* On YouTube the first listen builds the script live and keeps it in the browser, so the next play is fully planned
 * Reads 128 frequency bands, kick, snare, hats and an estimate of the voice 60 times per second
 * Runs a CLAP audio model in a Web Worker to recognise the mood of the song and pick the palette and the next chapter
 * Real lens depth of field, bloom, film grain, shockwaves and a directed camera, all animated with GSAP

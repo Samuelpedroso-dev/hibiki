@@ -8,7 +8,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3E%3Crect width='8' height='8' fill='%23b06cff'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@200;300;400;600&family=JetBrains+Mono:wght@400&family=Noto+Serif+JP:wght@300&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 <canvas id="gl" aria-label="Partículas animadas pela música"></canvas>
@@ -55,6 +55,14 @@
   <button id="btnCinema" class="ghost" aria-pressed="false">Cinema</button>
 </div>
 <div id="status" class="ui" aria-live="polite"></div>
+<div id="timeline" class="ui" hidden><div class="segs"></div><i class="head"></i></div>
+<div id="prep" hidden>
+  <p class="eyebrow">primeira escuta</p>
+  <h2>Ouvindo a música inteira</h2>
+  <div class="meter"><i></i></div>
+  <p class="step"></p>
+  <div class="stats"></div>
+</div>
 
 <aside id="player" class="off"><div id="yt"></div></aside>
 <audio id="audio" hidden></audio>
@@ -64,6 +72,8 @@
   <p>São 262 mil partículas simuladas na placa de vídeo. A cada quadro cada uma recebe forças da música e de um escoamento fluido, e a câmera filma tudo com desfoque de lente.</p>
   <p>A obra tem oito capítulos. Quatro são formas calmas e quatro são atratores estranhos, sistemas caóticos da física em que cada partícula segue a sua própria trajetória.</p>
   <p>O som é lido 60 vezes por segundo em 128 faixas. O bumbo empurra, os agudos acendem faíscas e a voz, estimada pelo centro do áudio, faz a nuvem ondular. Uma IA chamada CLAP roda no seu navegador e a cada poucos segundos reconhece o clima da música. Ela escolhe a paleta e se o próximo capítulo é calmo ou intenso.</p>
+  <p>Antes de tocar um arquivo, o HIBIKI escuta a música inteira. Ele mede o andamento, encontra as partes e os refrões e monta um roteiro. Partes parecidas voltam com a mesma forma, a cor muda só um pouco dentro da paleta da música e os trechos mais fortes viram momentos de euforia, com a nuvem se recolhendo antes e explodindo na hora certa.</p>
+  <p>No YouTube o navegador só escuta o que está tocando. Na primeira vez o roteiro é montado durante a música e fica guardado neste navegador. Da segunda vez em diante ele já toca planejado.</p>
   <p>No mouse, mover afasta as partículas, segurar cria um redemoinho, arrastar gira a câmera, rolar aproxima e clicar solta uma onda.</p>
   <p>No teclado, espaço e as setas trocam o capítulo, C liga o modo cinema, P pausa, V mostra o vídeo, F abre a tela cheia e Esc volta ao início.</p>
   <p class="credit">Animação com GSAP. IA com Transformers.js e CLAP. O modelo tem cerca de 160 MB, baixa uma vez e nenhum áudio sai do seu computador.</p>
@@ -72,6 +82,6 @@
 
 <script src="vendor/gsap.min.js"></script>
 <script src="https://www.youtube.com/iframe_api" async></script>
-<script type="module" src="js/main.js?v=4"></script>
+<script type="module" src="js/main.js?v=5"></script>
 </body>
 </html>

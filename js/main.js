@@ -1,11 +1,13 @@
-import { Engine } from './engine.js?v=4';
-import { Cinema } from './fx.js?v=4';
-import { Listener } from './audio.js?v=4';
-import { LABELS, PALETTES } from './concepts.js?v=4';
+import { Engine } from './engine.js?v=5';
+import { Cinema } from './fx.js?v=5';
+import { Listener } from './audio.js?v=5';
+import { LABELS, PALETTES } from './concepts.js?v=5';
+import { listen, plan, assign, Recorder } from './plan.js?v=5';
 
 const $ = s => document.querySelector(s);
 const gsap = window.gsap;
 const small = Math.min(innerWidth, innerHeight) < 700 || (navigator.hardwareConcurrency || 8) <= 4;
+const wait = ms => new Promise(r => setTimeout(r, ms));
 
 let engine;
 try { engine = new Engine($('#gl'), small ? 256 : 512); }
@@ -26,12 +28,24 @@ const CHAPTERS = [
 ];
 CHAPTERS.forEach(() => $('#dots').append(document.createElement('li')));
 
+// cores. Uma paleta por música, com pequenas variações de tom em cada parte
 const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
-const colors = PALETTES.noite.map(hex);
-const paint = p => p.forEach((h, i) => gsap.to(colors[i], { ...hex(h), duration: 3, ease: 'sine.inOut' }));
+function shade([r, g, b], dh, lift) {
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2, d = max - min;
+  let h = 0, s = 0;
+  if (d) { s = d / (1 - Math.abs(2 * l - 1)); h = (max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4) / 6; }
+  h = (h + dh + 1) % 1; const L = Math.min(0.9, l + lift), S = Math.min(1, s * (1 + lift));
+  const c = (1 - Math.abs(2 * L - 1)) * S, x = c * (1 - Math.abs((h * 6) % 2 - 1)), m = L - c / 2;
+  const [R, G, B] = [[c, x, 0], [x, c, 0], [0, c, x], [0, x, c], [x, 0, c], [c, 0, x]][Math.floor(h * 6) % 6];
+  return [R + m, G + m, B + m];
+}
+let base = PALETTES.noite, tint = 0, glow = 0;
+const colors = base.map(hex);
+function applyColors(d = 2.5) { base.forEach((h, i) => { const [r, g, b] = shade(hex(h), tint, glow); gsap.to(colors[i], { 0: r, 1: g, 2: b, duration: d, ease: 'sine.inOut', overwrite: true }); }); }
+const paint = p => { base = p; applyColors(3); };
 
-const cam = { yaw: 0.6, pitch: 0.12, dist: 3.3, zoom: 1, vy: 0, vp: 0, shiftX: 0, shiftY: 0, aperture: 0.55, punch: 0 };
-let chapter = 0, since = 0, aiPalette = false, mood = null;
+const cam = { yaw: 0.6, pitch: 0.12, dist: 3.3, zoom: 1, dolly: 1, vy: 0, vp: 0, shiftX: 0, shiftY: 0, aperture: 0.55, punch: 0 };
+let chapter = 0, since = 0, locked = false, mood = null;
 
 function label(i) {
   const c = CHAPTERS[i], el = $('#chapter');
@@ -44,16 +58,15 @@ function label(i) {
   gsap.fromTo(el.querySelectorAll('.num,.jp,.sub'), { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: 1.2, stagger: 0.1, ease: 'power3.out', delay: 0.2 });
   [...$('#dots').children].forEach((d, j) => d.classList.toggle('on', j === i));
 }
-function go(i) {
+function go(i, duration = 3.4, show = true) {
   chapter = (i + CHAPTERS.length) % CHAPTERS.length; since = 0;
   const c = CHAPTERS[chapter];
-  engine.go(c.key, gsap, 3.4);
-  gsap.to(cam, { dist: c.cam[0], pitch: c.cam[1], duration: 4.5, ease: 'power2.inOut' });
+  engine.go(c.key, gsap, duration);
+  gsap.to(cam, { dist: c.cam[0], pitch: c.cam[1], duration: Math.max(2.5, duration + 1), ease: 'power2.inOut' });
   gsap.to(cam, { aperture: c.calm ? 0.75 : 0.5, duration: 3 });
-  if (!aiPalette) paint(PALETTES[c.palette]);
-  label(chapter);
+  if (!locked) paint(PALETTES[c.palette]);
+  if (show) label(chapter);
 }
-// escolhe o próximo capítulo com o clima da música
 function next() {
   const calm = mood ?? (ear.live ? ear.long < 0.32 : null);
   for (let k = 1; k <= CHAPTERS.length; k++) {
@@ -62,7 +75,7 @@ function next() {
   }
 }
 
-// anotações ligando a leitura da IA à nuvem, como num diagrama
+// anotações da IA
 let notes = [];
 const svg = $('#notes'), ANCHORS = [[0.5, 0.45, 0.35], [-0.55, -0.15, 0.5], [0.25, -0.55, -0.4]];
 function setNotes(list) {
@@ -89,35 +102,171 @@ function drawNotes(vp) {
 }
 const status = s => ($('#status').textContent = s);
 
-// IA que escuta no navegador
+// IA. Primeiro ouve trechos da música toda para escolher a paleta, depois segue escutando ao vivo
 let worker, aiReady = false, aiBusy = false, session = 0, lastAsk = 0, smooth = LABELS.map(() => 0);
+let clipQueue = [], clipScores = [], clipDone = null;
+const readyWaiters = [];
 function startAI() {
   if (worker) return;
-  status('carregando a IA');
-  worker = new Worker('js/ai-worker.js?v=4', { type: 'module' });
+  worker = new Worker('js/ai-worker.js?v=5', { type: 'module' });
   worker.onerror = () => status('a IA não carregou, seguindo só com o som');
   worker.onmessage = ({ data }) => {
-    if (data.type === 'progress') status(`baixando a IA ${data.mb} de ${data.total} MB`);
-    else if (data.type === 'ready') { aiReady = true; status('IA escutando'); }
-    else if (data.type === 'error') { aiBusy = false; status('a IA falhou, seguindo só com o som'); }
+    if (data.type === 'progress') { const t = `baixando a IA ${data.mb} de ${data.total} MB`; status(t); prepStep(t, true); }
+    else if (data.type === 'ready') { aiReady = true; status('IA escutando'); readyWaiters.splice(0).forEach(f => f()); sendClip(); }
+    else if (data.type === 'error') { aiBusy = false; clipQueue = []; clipDone?.(null); status('a IA falhou, seguindo só com o som'); }
+    else if (typeof data.id === 'string') { clipScores.push(data.scores); aiBusy = false; sendClip(); }
     else {
       aiBusy = false;
       if (data.id !== session) return;
-      smooth = smooth.map((v, i) => v * 0.5 + data.scores[i] * 0.5);
+      smooth = smooth.map((v, i) => v * 0.6 + data.scores[i] * 0.4);
       const top = smooth.map((v, i) => [v, i]).sort((a, b) => b[0] - a[0]).slice(0, 3);
-      const best = LABELS[top[0][1]];
-      aiPalette = true; paint(best.palette); mood = best.calm;
       setNotes(top.map(([v, i]) => `${LABELS[i].pt}  ${Math.round(v * 100)}%`));
-      if (CHAPTERS[chapter].calm !== mood && since > 6) next();
+      if (!locked) { paint(LABELS[top[0][1]].palette); mood = LABELS[top[0][1]].calm; if (!script && CHAPTERS[chapter].calm !== mood && since > 6) next(); }
     }
   };
   worker.postMessage({ type: 'init', prompts: LABELS.map(l => l.en) });
 }
+function sendClip() {
+  if (!aiReady || aiBusy) return;
+  if (clipQueue.length) { aiBusy = true; const audio = clipQueue.shift(); worker.postMessage({ type: 'audio', audio, id: 'clip' }, [audio.buffer]); }
+  else if (clipScores.length && clipDone) {
+    const avg = LABELS.map((_, i) => clipScores.reduce((s, c) => s + c[i], 0) / clipScores.length);
+    clipScores = []; const f = clipDone; clipDone = null; f(avg);
+  }
+}
+function songMood(clips) {
+  startAI(); clipQueue = clips; clipScores = [];
+  const p = new Promise(r => (clipDone = r)); sendClip(); return p;
+}
+function useMood(scores) {
+  if (!scores) return;
+  const top = scores.map((v, i) => [v, i]).sort((a, b) => b[0] - a[0]).slice(0, 3), best = LABELS[top[0][1]];
+  locked = true; mood = best.calm; paint(best.palette);
+  smooth = scores.slice();
+  setNotes(top.map(([v, i]) => `${LABELS[i].pt}  ${Math.round(v * 100)}%`));
+  if (script && script.calm !== best.calm) { assign(script, best.calm); drawTimeline(); }
+}
 function askAI(t) {
-  if (!aiReady || aiBusy || !ear.live || t - lastAsk < 3.5) return;
+  if (!aiReady || aiBusy || clipQueue.length || !ear.live || t - lastAsk < 4) return;
   const audio = ear.snapshot(); if (!audio) return;
   aiBusy = true; lastAsk = t;
   worker.postMessage({ type: 'audio', audio, id: session }, [audio.buffer]);
+}
+
+// roteiro. Cada parte da música ganha um capítulo, um tom e um nível de euforia
+let script = null, rec = null, livePlan = null, secAhead = -1, secNow = -1, lastBeat = -1, beatPulse = 0, clearNext = false, replanAt = 0;
+const dir = { tension: 0, eu: 0 };
+const LEAD = 1.8;
+const sectionAt = t => script ? script.sections.findIndex(s => t >= s.start && t < s.end) : -1;
+function resetDirector() { secAhead = secNow = lastBeat = -1; dir.tension = 0; }
+function impact(s, prev) {
+  label(chapter);
+  const jump = prev ? s.energy - prev.energy : 0;
+  if (s.euphoric || jump > 0.25) {
+    cinema.shock(0.5, 0.5, 1 + jump); mouse.kick = 1; clearNext = true;
+    gsap.to(cam, { yaw: cam.yaw + (Math.random() < 0.5 ? -1 : 1) * (0.8 + Math.random() * 0.6), duration: 1.7, ease: 'expo.out' });
+    gsap.fromTo(cam, { dolly: 1.4 }, { dolly: 1, duration: 2.2, ease: 'expo.out' });
+  } else if (jump < -0.2) gsap.fromTo(cam, { dolly: 0.82 }, { dolly: 1, duration: 8, ease: 'sine.out' });
+}
+function onBeat(b, s) {
+  beatPulse = s.euphoric ? 1 : 0.25 + s.energy * 0.35;
+  // cortes secos no primeiro tempo a cada dois compassos durante a euforia
+  if (s.euphoric && b % 8 === 0) {
+    cam.yaw += (Math.random() < 0.5 ? -1 : 1) * (0.5 + Math.random() * 0.9);
+    cam.pitch = Math.max(-0.6, Math.min(1.1, cam.pitch + (Math.random() - 0.5) * 0.6));
+    clearNext = true;
+  }
+}
+function direct(t) {
+  if (t == null || !script) return false;
+  const ah = sectionAt(t + LEAD);
+  if (ah >= 0 && ah !== secAhead) {
+    secAhead = ah; const s = script.sections[ah];
+    if (CHAPTERS[s.chapter] && s.chapter !== chapter) go(s.chapter, LEAD + 0.4, false); else chapter = s.chapter;
+    tint = s.tint; glow = s.euphoric ? 0.1 : 0; applyColors(LEAD);
+  }
+  const now = sectionAt(t);
+  playhead(t);
+  if (now < 0) return false;
+  if (now !== secNow) { const prev = script.sections[secNow]; secNow = now; impact(script.sections[now], prev); }
+  const s = script.sections[now], k = (t - s.start) / (s.end - s.start);
+  dir.tension += ((s.build ? Math.pow(Math.max(0, k - 0.3) / 0.7, 2) : 0) - dir.tension) * 0.05;
+  dir.eu += ((s.euphoric ? 1 : s.energy * 0.35) - dir.eu) * 0.04;
+  if (script.period) { const b = Math.floor((t - script.beat0) / script.period); if (b !== lastBeat && b >= 0) { lastBeat = b; onBeat(b, s); } }
+  return true;
+}
+// sem roteiro (primeira vez no YouTube) reconhece partes que já tocaram
+function liveNext(t) {
+  if (rec && livePlan) {
+    const v = rec.recent(t, 4);
+    if (v) {
+      const z = v.map((x, d) => (x - livePlan.mu[d]) / livePlan.sd[d]);
+      let best = null, bd = 0.6;
+      for (const s of livePlan.sections.slice(0, -1)) { const d = Math.sqrt(s.vec.reduce((a, x, i) => a + (x - z[i]) ** 2, 0) / z.length); if (d < bd) { bd = d; best = s; } }
+      if (best && best.chapter !== chapter) return go(best.chapter);
+    }
+  }
+  next();
+}
+function drawTimeline() {
+  const sc = script || livePlan, tl = $('#timeline');
+  const total = script ? script.dur : (player?.getDuration?.() || livePlan?.dur || 1);
+  tl.hidden = !sc;
+  if (!sc) return;
+  tl.querySelector('.segs').replaceChildren(...sc.sections.map(s => {
+    const d = document.createElement('div');
+    d.style.width = `${(s.end - s.start) / total * 100}%`;
+    d.style.opacity = 0.18 + s.energy * 0.7;
+    d.className = s.euphoric ? 'eu' : s.build ? 'build' : '';
+    d.title = `${CHAPTERS[s.chapter].name}`;
+    return d;
+  }));
+  tl.dataset.total = total;
+}
+function playhead(t) { const tl = $('#timeline'); if (!tl.hidden) tl.querySelector('.head').style.left = `${Math.min(100, t / tl.dataset.total * 100)}%`; }
+const store = {
+  get: id => { try { return JSON.parse(localStorage.getItem('hibiki:' + id)); } catch { return null; } },
+  set: (id, v) => { try { localStorage.setItem('hibiki:' + id, JSON.stringify(v)); } catch {} },
+};
+function saveRecording() {
+  if (!rec) return;
+  const p = plan(rec.song(), mood ?? false);
+  if (p && p.dur > 45) store.set(rec.id, { ...p, partial: true, mood: smooth });
+}
+
+// primeira escuta completa de um arquivo
+const prep = $('#prep');
+function prepStep(text, keep) { if (!prep.hidden && (!keep || prep.dataset.ai)) prep.querySelector('.step').textContent = text; }
+function prepBar(p) { prep.querySelector('.meter i').style.transform = `scaleX(${p})`; }
+async function prepare(file) {
+  prep.hidden = false; prep.querySelector('.stats').replaceChildren(); prepBar(0); delete prep.dataset.ai;
+  gsap.fromTo(prep.children, { opacity: 0, y: 14 }, { opacity: 1, y: 0, stagger: 0.08, duration: 0.9, ease: 'power3.out' });
+  startAI();
+  prepStep('lendo o arquivo');
+  await ear.init();
+  const buf = await ear.ctx.decodeAudioData(await file.arrayBuffer());
+  prepStep('ouvindo cada segundo e medindo o pulso');
+  const song = await listen(buf, prepBar);
+  prepStep('encontrando as partes e os refrões');
+  const sc = plan(song) || { sections: [{ start: 0, end: song.dur, energy: 0.5, cluster: 0, chapter: 0, tint: 0, vec: [] }], dur: song.dur, period: 0, beat0: 0, bpm: song.bpm };
+  prepBar(1);
+  // a IA ouve três trechos que representam a música
+  prepStep('a IA está ouvindo o clima da música'); prep.dataset.ai = 1;
+  const x = buf.getChannelData(0), sr = buf.sampleRate, clip = t => x.slice(Math.max(0, Math.floor((t - 3.5) * sr)), Math.floor((t + 3.5) * sr));
+  const loudest = sc.sections.reduce((a, b) => (b.energy > a.energy ? b : a));
+  const times = [(loudest.start + loudest.end) / 2, song.dur * 0.2, song.dur * 0.6];
+  const result = await Promise.race([songMood(times.map(clip)), wait(aiReady ? 30000 : 9000).then(() => 'late')]);
+  if (result === 'late') { clipDone = s => useMood(s); prepStep('a IA ainda está carregando, as cores chegam durante a música'); }
+  else useMood(result);
+  if (result !== 'late') assign(sc, mood ?? false);
+  const stats = [[sc.bpm || '?', 'batidas por minuto'], [sc.sections.length, 'partes'], [sc.sections.filter(s => s.euphoric).length, 'momentos de euforia']];
+  prep.querySelector('.stats').replaceChildren(...stats.map(([n, l]) => { const d = document.createElement('div'); d.innerHTML = `<b>${n}</b><span>${l}</span>`; return d; }));
+  gsap.from(prep.querySelectorAll('.stats div'), { opacity: 0, y: 16, stagger: 0.12, duration: 1, ease: 'expo.out' });
+  prepStep('roteiro pronto');
+  await wait(2600);
+  await gsap.to(prep, { opacity: 0, duration: 0.8 });
+  prep.hidden = true; prep.style.opacity = '';
+  return sc;
 }
 
 // letreiro de abertura
@@ -139,12 +288,27 @@ function titleCard(title, artist) {
     .to(card, { opacity: 0, filter: 'blur(16px)', duration: 1, ease: 'power2.in' }, 4);
 }
 
-let source = '', paused = false, videoOn = false, player, videoId;
-function newSong(title, artist) {
-  session++; smooth = smooth.map(() => 0); aiPalette = false; mood = null; setNotes([]); ear.clear();
+let source = '', paused = false, videoOn = false, player, videoId, ytT = 0;
+function newSong(title, artist, sc = null) {
+  saveRecording();
+  session++; setNotes([]); ear.clear(); resetDirector();
+  if (!sc) { locked = false; mood = null; smooth = LABELS.map(() => 0); }
+  script = sc; rec = null; livePlan = null; tint = 0; glow = 0; applyColors(1);
+  drawTimeline();
   cinema.shock(0.5, 0.5, 0.8);
   gsap.fromTo(cam, { zoom: 0.35 }, { zoom: 1, duration: 4, ease: 'expo.out' });
-  titleCard(title, artist); go(0);
+  titleCard(title, artist);
+  if (!sc) go(0);
+}
+function songTime(dt) {
+  if (source === 'file') return $('#audio').currentTime;
+  if (source === 'yt' && player?.getCurrentTime) {
+    const r = player.getCurrentTime();
+    if (!paused) ytT += dt;
+    if (paused || Math.abs(ytT - r) > 0.35) ytT = r;
+    return ytT;
+  }
+  return null;
 }
 function playing() {
   gsap.to('#hero', { opacity: 0, y: 30, duration: 0.7, onComplete: () => { $('#hero').style.display = 'none'; sync(); } });
@@ -154,7 +318,9 @@ function playing() {
   wake();
 }
 function home() {
-  silenceVideo(); $('#audio').pause(); ear.stop(); session++; setNotes([]); aiPalette = false; mood = null;
+  saveRecording();
+  silenceVideo(); $('#audio').pause(); ear.stop(); session++; setNotes([]); locked = false; mood = null;
+  script = null; rec = null; livePlan = null; drawTimeline(); tint = glow = 0;
   const hero = $('#hero'); hero.style.display = '';
   source = ''; paused = false; sync(); status('');
   gsap.killTweensOf(hero); gsap.to(hero, { opacity: 1, y: 0, duration: 0.6 });
@@ -186,6 +352,19 @@ function youtubeId(v) {
   } catch {}
   return null;
 }
+function startVideoSong(d) {
+  const saved = store.get(d.video_id);
+  if (saved?.sections?.length) {
+    if (saved.mood) { useMood(saved.mood); }
+    newSong(d.title, d.author, saved);
+    status(saved.partial ? 'roteiro da escuta anterior' : 'roteiro salvo');
+    if (saved.partial && (player.getDuration?.() || 0) > saved.dur + 20) rec = new Recorder(d.video_id);
+  } else {
+    newSong(d.title, d.author);
+    rec = new Recorder(d.video_id);
+    status('primeira escuta, montando o roteiro enquanto toca');
+  }
+}
 function loadVideo(id) {
   if (player) return player.loadVideoById(id);
   player = new YT.Player('yt', {
@@ -194,7 +373,8 @@ function loadVideo(id) {
       onStateChange: e => {
         const d = e.target.getVideoData();
         if (e.data === YT.PlayerState.PLAYING || e.data === YT.PlayerState.PAUSED) { paused = e.data === YT.PlayerState.PAUSED; sync(); }
-        if (e.data === YT.PlayerState.PLAYING && d.video_id !== videoId) { videoId = d.video_id; newSong(d.title, d.author); }
+        if (e.data === YT.PlayerState.ENDED) saveRecording();
+        if (e.data === YT.PlayerState.PLAYING && d.video_id !== videoId) { videoId = d.video_id; startVideoSong(d); }
       },
       onError: () => status('esse vídeo não permite tocar fora do YouTube'),
     },
@@ -214,18 +394,26 @@ $('#form').onsubmit = async e => {
 };
 $('#file').onchange = async e => {
   const file = e.target.files[0]; if (!file) return;
-  silenceVideo();
-  const el = $('#audio'); el.src = URL.createObjectURL(file);
-  await ear.useElement(el); await el.play();
-  source = 'file'; paused = false; playing(); sync();
-  newSong(file.name.replace(/\.\w+$/, '').replace(/[_-]+/g, ' '), '');
   e.target.value = '';
+  saveRecording(); silenceVideo(); $('#audio').pause(); ear.stop(); source = ''; script = null; rec = null; sync();
+  gsap.to('#hero', { opacity: 0, y: 30, duration: 0.6, onComplete: () => ($('#hero').style.display = 'none') });
+  gsap.to(cam, { shiftX: 0, shiftY: 0, duration: 2.6, ease: 'power3.inOut' });
+  let sc;
+  try { sc = await prepare(file); }
+  catch (err) { console.error(err); prep.hidden = true; status('não consegui ler esse arquivo'); home(); return; }
+  const el = $('#audio'); el.src = URL.createObjectURL(file);
+  await ear.useElement(el);
+  source = 'file'; paused = false; playing(); sync();
+  newSong(file.name.replace(/\.\w+$/, '').replace(/[_-]+/g, ' '), '', sc);
+  status(`roteiro de ${sc.sections.length} partes`);
+  await el.play();
 };
+$('#audio').onended = () => { if (source === 'file') { paused = true; sync(); status('fim'); } };
 $('#btnMic').onclick = async () => {
   try { silenceVideo(); $('#audio').pause(); await ear.useStream(await ear.askMic()); source = 'mic'; playing(); sync(); newSong('', ''); }
   catch { status('não consegui usar o microfone'); }
 };
-$('#btnDemo').onclick = () => { silenceVideo(); $('#audio').pause(); ear.stop(); source = 'demo'; playing(); sync(); go(chapter + 1); };
+$('#btnDemo').onclick = () => { saveRecording(); silenceVideo(); $('#audio').pause(); ear.stop(); script = null; rec = null; drawTimeline(); source = 'demo'; playing(); sync(); go(chapter + 1); };
 $('#btnPause').onclick = togglePause;
 $('#btnVideo').onclick = () => { videoOn = !videoOn; sync(); };
 $('#btnHome').onclick = home;
@@ -237,8 +425,8 @@ $('#btnCinema').onclick = () => {
 };
 const full = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
 $('#btnFull').onclick = full;
+addEventListener('pagehide', saveRecording);
 
-// a interface some sozinha
 let idleTimer;
 function wake() {
   document.body.classList.remove('idle'); clearTimeout(idleTimer);
@@ -248,7 +436,7 @@ function wake() {
   }, 4000);
 }
 
-// mouse. Mover afasta, segurar cria um redemoinho, arrastar gira, rolar aproxima, clicar solta uma onda
+// mouse
 const mouse = { nx: 0, ny: 0, power: 0, down: false, moved: 0, px: 0, py: 0, kick: 0 };
 addEventListener('pointermove', e => {
   const nx = e.clientX / innerWidth * 2 - 1, ny = 1 - e.clientY / innerHeight * 2;
@@ -289,7 +477,7 @@ function layout(d = 0) {
 }
 addEventListener('resize', () => { engine.resize(); cinema.resize(); layout(0.4); });
 
-// matemática da câmera
+// câmera
 const sub = (a, b) => a.map((v, i) => v - b[i]), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const norm = a => { const l = Math.hypot(...a) || 1; return a.map(v => v / l); };
@@ -309,31 +497,40 @@ function loop(now) {
   const real = (now - prev) / 1000, dt = Math.min(0.04, real); prev = now; time += dt; since += dt;
   slow += real; if (++frames === 90) { if (slow / frames > 0.028 && quality > 0.3 && !document.hidden) { quality *= 0.8; engine.drawCount = engine.count * quality | 0; } slow = 0; frames = 0; }
   const a = ear.update(time);
-  if (!paused && source && ((a.surge && since > 9) || since > (ear.live ? 26 : 16))) next();
+  const t = songTime(dt);
+  if (rec && t != null && !paused && ear.live) {
+    rec.push(t, ear.spec, a.level);
+    if (time > replanAt) { replanAt = time + 10; livePlan = plan(rec.song(), mood ?? false); if (!script) drawTimeline(); }
+  }
+  const directed = !paused && direct(t);
+  if (!directed) {
+    dir.tension *= 0.95; dir.eu += (a.level * 0.5 - dir.eu) * 0.02;
+    if (t != null && !script) playhead(t);
+    if (!paused && source && ((a.surge && since > 9) || since > (ear.live ? 26 : 16))) liveNext(t ?? 0);
+  }
   askAI(time);
 
-  // câmera dirigida. Órbita lenta, empurrão no bumbo e mão levemente trêmula
-  cam.yaw += dt * (0.05 + a.level * 0.22) + cam.vy; cam.vy *= 0.93;
+  const eu = dir.eu, tension = dir.tension;
+  beatPulse *= 0.86;
+  cam.yaw += dt * (0.05 + a.level * 0.2 + eu * 0.22) + cam.vy; cam.vy *= 0.93;
   cam.pitch = Math.max(-1.2, Math.min(1.3, cam.pitch + cam.vp)); cam.vp *= 0.93;
-  cam.punch += (a.kick - cam.punch) * 0.3; mouse.kick *= 0.9;
-  const dist = cam.dist / cam.zoom * (1 - cam.punch * 0.05);
+  cam.punch += (Math.max(a.kick, beatPulse * (0.4 + eu * 0.6)) - cam.punch) * 0.3; mouse.kick *= 0.9;
+  const dist = cam.dist / cam.zoom * cam.dolly * (1 - cam.punch * 0.05) * (1 - tension * 0.28);
   const at = [Math.sin(time * 0.43) * 0.02, Math.sin(time * 0.31) * 0.02, 0];
   const eye = [Math.sin(cam.yaw) * Math.cos(cam.pitch) * dist, Math.sin(cam.pitch) * dist, Math.cos(cam.yaw) * Math.cos(cam.pitch) * dist];
   const aspect = innerWidth / innerHeight;
-  const fov = 0.78 * (1 - cam.punch * 0.03), { vp, x, y, z } = matrices(eye, at, Math.sin(time * 0.13) * 0.06, fov, aspect);
+  const fov = 0.78 * (1 - cam.punch * 0.03) * (1 + eu * 0.08), { vp, x, y, z } = matrices(eye, at, Math.sin(time * 0.13) * (0.06 + eu * 0.08), fov, aspect);
 
-  // raio do mouse até a profundidade do centro da cena
   const tf = Math.tan(fov / 2), mx = (mouse.nx + cam.shiftX) * tf * aspect, my = (mouse.ny + cam.shiftY) * tf;
-  const dir = norm([x[0] * mx + y[0] * my - z[0], x[1] * mx + y[1] * my - z[1], x[2] * mx + y[2] * my - z[2]]);
-  const mp = eye.map((v, i) => v + dir[i] * dist);
+  const ray = norm([x[0] * mx + y[0] * my - z[0], x[1] * mx + y[1] * my - z[1], x[2] * mx + y[2] * my - z[2]]);
+  const mp = eye.map((v, i) => v + ray[i] * dist);
   mouse.power *= 0.95;
-  const mouseV = [...mp, mouse.down ? -1.1 : mouse.power];
 
-  engine.step({ time, dt: paused ? dt * 0.15 : dt, kick: Math.max(a.kick, mouse.kick), mid: a.mid, high: a.high, voice: a.voice, speed: 0.35 + a.level * 1.1, mouse: mouseV, audio: a.tex });
+  engine.step({ time, dt: paused ? dt * 0.15 : dt, kick: Math.max(a.kick * (0.7 + eu * 0.5), mouse.kick), mid: a.mid, high: a.high, voice: a.voice, speed: 0.3 + a.level * 0.9 + eu * 0.7, tension, mouse: [...mp, mouse.down ? -1.1 : mouse.power], audio: a.tex });
   cinema.begin();
-  engine.fade(0.26);
-  engine.draw({ vp, focus: dist, aperture: cam.aperture * (1 + a.voice * 0.3), voice: a.voice, high: a.high, gain: small ? 1.1 : 0.42, colors });
-  cinema.end({ time, kick: a.kick, voice: a.voice, aspect, mx: mouse.nx * 0.5 + 0.5, my: mouse.ny * 0.5 + 0.5 }, dt);
+  engine.fade(clearNext ? 0.9 : 0.26 - eu * 0.1); clearNext = false;
+  engine.draw({ vp, focus: dist, aperture: cam.aperture * (1 + a.voice * 0.3) * (1 - eu * 0.35), voice: a.voice, high: a.high, gain: (small ? 1.1 : 0.42) * (0.82 + eu * 0.3), colors });
+  cinema.end({ time, kick: Math.min(1, a.kick + eu * 0.2), voice: a.voice, aspect, mx: mouse.nx * 0.5 + 0.5, my: mouse.ny * 0.5 + 0.5 }, dt);
   if (notes.length && innerWidth > 900) drawNotes(vp);
   requestAnimationFrame(loop);
 }
@@ -343,4 +540,4 @@ go(0); sync(); $('#chapter').style.opacity = 0;
 requestAnimationFrame(loop);
 gsap.from('#hero > *', { opacity: 0, y: 24, duration: 1.1, stagger: 0.09, ease: 'power3.out', delay: 0.3 });
 gsap.from('header > *', { opacity: 0, y: -12, duration: 0.8, stagger: 0.1 });
-window.hibiki = { go, cam, engine };
+window.hibiki = { go, cam, engine, get script() { return script; }, dir };
