@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cardume</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3E%3Crect width='8' height='8' fill='%23b06cff'/%3E%3C/svg%3E">
+<meta name="description" content="Partículas que escutam a música e viram imagens">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="gl" aria-label="Partículas animadas"></canvas>
+<svg id="notes" aria-hidden="true"></svg>
+
+<header class="ui">
+  <div class="brand"><i></i>CARDUME</div>
+  <nav>
+    <button id="btnMethod">Método</button>
+    <button id="btnFull">Tela cheia</button>
+    <button id="btnEnter" class="solid">Escolher música</button>
+  </nav>
+</header>
+
+<section id="hero">
+  <h1>A música<br>toma forma</h1>
+  <p>Cole um link do YouTube. A IA escuta enquanto toca e o cardume vira imagem.</p>
+  <form id="form">
+    <input id="url" type="text" placeholder="https://youtube.com/watch?v=..." autocomplete="off" spellcheck="false">
+    <button class="solid">Tocar</button>
+  </form>
+  <div class="alts">
+    <label>Arquivo de áudio<input id="file" type="file" accept="audio/*" hidden></label>
+    <button id="btnMic">Microfone</button>
+    <button id="btnDemo">Só assistir</button>
+  </div>
+  <small id="hint">Com o YouTube, o navegador vai pedir para compartilhar esta aba. Deixe o áudio da aba ligado. Funciona no Chrome e no Edge de computador.</small>
+</section>
+
+<ol id="dots" class="ui"></ol>
+
+<aside id="player" hidden><div id="yt"></div></aside>
+<audio id="audio" hidden></audio>
+
+<footer class="ui">
+  <div id="shapeName">esfera</div>
+  <div id="status">modo contemplação</div>
+  <form id="themeForm"><input id="theme" placeholder="sugira um tema. mar, fé, dragão..." autocomplete="off"></form>
+</footer>
+
+<dialog id="method">
+  <h2>Método</h2>
+  <p>O som é medido 60 vezes por segundo. Graves fazem o cardume saltar, agudos acendem os pontos e cada batida forte empurra as partículas.</p>
+  <p>A cada poucos segundos um modelo CLAP, rodando no seu próprio navegador, compara o trecho com descrições como piano calmo, rock pesado ou canto de igreja. O resultado escolhe os desenhos e as cores. O título do vídeo também conta.</p>
+  <p>O modelo tem cerca de 160 MB, baixa só na primeira vez e nenhum áudio sai do seu computador. Ele reconhece clima, gênero e instrumentos. Ele não entende a letra.</p>
+  <p class="credit">Desenhos de game-icons.net por Lorc, Delapouite e colaboradores, licença CC BY 3.0. Animação com GSAP.</p>
+  <form method="dialog"><button class="solid">Fechar</button></form>
+</dialog>
+
+<script src="vendor/gsap.min.js"></script>
+<script src="https://www.youtube.com/iframe_api" async></script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
