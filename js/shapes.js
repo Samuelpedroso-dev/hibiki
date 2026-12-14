@@ -37,7 +37,7 @@ export class ShapeBank {
       out[i * 3 + 1] = -((src[k + 1] + Math.random()) / S - 0.5) * 2;
       out[i * 3 + 2] = (Math.random() - 0.5) * (src === edge ? 0.08 : 0.24);
     }
-    if (this.cache.size > 60) this.cache.delete(this.cache.keys().next().value);
+    if (this.cache.size > 14) this.cache.delete(this.cache.keys().next().value);
     this.cache.set(name, out);
     return out;
   }
